@@ -1134,17 +1134,15 @@ export function Shell() {
         // Picks on rows that stay are kept (code review).
         setChecked((current) => unpick(current, removed));
       }
-      // Which were in the Trash, for Undo of a Move to Inbox (undoActions).
-      const wasInTrash = new Set(
-        threads.filter((t) => t.inTrash && ids.includes(t.id)).map((t) => t.id),
-      );
-      // And in the Inbox, and muted, for Undo of a Mute or Unmute, since
-      // muting archives too.
-      const wasInInbox = new Set(
-        threads.filter((t) => t.inInbox && ids.includes(t.id)).map((t) => t.id),
-      );
-      const wasMuted = new Set(
-        threads.filter((t) => t.muted && ids.includes(t.id)).map((t) => t.id),
+      // Each conversation's row before, for Undo, which leaves out what
+      // this didn't change (`undoActions`). Only while no other change is
+      // on its way: until Gmail answers, a row shows that change as done,
+      // and Gmail may yet refuse it (review). Otherwise Undo puts back the
+      // inverse on all of them, as before.
+      const before = new Map(
+        queryClient.isMutating() === 0
+          ? threads.filter((t) => ids.includes(t.id)).map((t) => [t.id, t])
+          : [],
       );
       // What went through. Undo waits for it, so Gmail never gets the undo
       // first, does nothing to an action that failed (code review), and
@@ -1161,7 +1159,7 @@ export function Shell() {
         if (undoWith) undoWith();
         else if (action.kind === "labels") undoLabels(done.labels, action, done.changed.length);
         else
-          for (const undo of undoActions(action, done.changed, wasInTrash, wasInInbox, wasMuted))
+          for (const undo of undoActions(action, done.changed, before))
             run(undo.action, undo.ids, true);
       };
       // Back to the conversation that was open, if this moved on from it
@@ -1231,7 +1229,16 @@ export function Shell() {
             : undefined,
         });
     },
-    [mutateThreads, undoLabels, selection.view, threads, selectedId, cursorId, readerOpen],
+    [
+      mutateThreads,
+      undoLabels,
+      selection.view,
+      threads,
+      selectedId,
+      cursorId,
+      readerOpen,
+      queryClient,
+    ],
   );
   const lastUndo = toastUndo(toast);
   const { startNew: openNew, startFromTemplate: openFromTemplate } = compose;
