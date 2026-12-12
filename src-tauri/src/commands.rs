@@ -361,6 +361,8 @@ async fn delete_everything(
     }
     // Decrypted copies given to other apps: best effort, as one another app
     // still has open can't be deleted on Windows; it goes at a later start.
+    #[cfg(target_os = "macos")]
+    crate::quick_look::close(app).await;
     mail_core::sealed::empty_dir(&state.opened_dir);
     state.saved.lock().unwrap().clear();
     state
@@ -1182,15 +1184,37 @@ pub async fn attachment_open(
     Ok(files::open(&path)?)
 }
 
-/// Shows an attachment in Quick Look (macOS).
+/// Shows an attachment in the Quick Look panel (macOS); elsewhere opens it
+/// with its default app.
 #[tauri::command]
 #[specta::specta]
 pub async fn attachment_preview(
+    app: AppHandle,
     state: State<'_, AppState>,
     attachment_id: AttachmentId,
 ) -> CmdResult<()> {
+    #[cfg(target_os = "macos")]
+    let ticket = crate::quick_look::ticket();
     let path = opened_copy(&state, attachment_id).await?;
-    Ok(files::quick_look(&path)?)
+    #[cfg(target_os = "macos")]
+    return quick_look(&app, path, ticket).await;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(files::open(&path)?)
+    }
+}
+
+/// Shows a file in the Quick Look panel, or opens it with its default app
+/// if something else in the app has the panel. Nothing if a newer request
+/// came after `ticket`.
+#[cfg(target_os = "macos")]
+async fn quick_look(app: &AppHandle, path: std::path::PathBuf, ticket: u64) -> CmdResult<()> {
+    use crate::quick_look::Shown;
+    match crate::quick_look::show(app, path.clone(), ticket).await? {
+        Shown::Panel | Shown::Stale => Ok(()),
+        Shown::NotOurs => Ok(files::open(&path)?),
+    }
 }
 
 /// Saves a copy of an attachment to Downloads ("name (1).pdf" if the name
@@ -1315,15 +1339,22 @@ pub async fn email_image_copy(src: String) -> CmdResult<()> {
     Ok(crate::email_menu::copy_image(&image.bytes).map_err(CoreError::Other)?)
 }
 
-/// Opens an image from an email (its right-click menu) in the system's
-/// image app (Preview on the Mac), where it can be printed. Only PNG, JPEG,
+/// Shows an image from an email (its right-click menu) in the Quick Look
+/// panel on the Mac, whose Open with Preview leads to printing; elsewhere
+/// opens it in the system's image app. Only PNG, JPEG,
 /// GIF, WebP and BMP, told by the image's own bytes, which also name the
 /// file (`saved_image::open_extension`). A decrypted copy goes in the
 /// folder emptied at every start and quit, marked as downloaded from the
 /// internet, as an opened attachment is.
 #[tauri::command]
 #[specta::specta]
-pub async fn email_image_open(state: State<'_, AppState>, src: String) -> CmdResult<()> {
+pub async fn email_image_open(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    src: String,
+) -> CmdResult<()> {
+    #[cfg(target_os = "macos")]
+    let ticket = crate::quick_look::ticket();
     let image = email_image(&src).await?;
     let ext = mail_core::mail::saved_image::open_extension(&image.bytes)
         .ok_or_else(|| CoreError::Invalid("that image can't be opened in another app".into()))?;
@@ -1333,7 +1364,13 @@ pub async fn email_image_open(state: State<'_, AppState>, src: String) -> CmdRes
         &image.bytes,
     )?;
     files::quarantine(&path);
-    Ok(files::open(&path)?)
+    #[cfg(target_os = "macos")]
+    return quick_look(&app, path, ticket).await;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(files::open(&path)?)
+    }
 }
 
 /// An email's image for its right-click menu: decoded from a `data:` URL,
@@ -2331,6 +2368,9 @@ pub async fn cache_clear(app: AppHandle, state: State<'_, AppState>) -> CmdResul
         state.forget_account(account.id);
         store::clear_mail(&mut state.db.conn(), account.id)?;
     }
+    // Quick Look may show one of the copies deleted below.
+    #[cfg(target_os = "macos")]
+    crate::quick_look::close(&app).await;
     let cleared = (|| -> Result<(), CoreError> {
         prefetch::clear(&state.db.conn(), &state.images.dir)?;
         // Decrypted copies given to other apps: they count in the size shown.

@@ -19,6 +19,7 @@ mod mode;
 mod navigation;
 mod notifications;
 mod print;
+mod quick_look;
 mod spelling;
 mod startup;
 mod state;
@@ -525,7 +526,11 @@ pub fn run() {
             }
             if let tauri::RunEvent::Exit = event {
                 ai::forget_unkept_summaries(app);
-                // Decrypted copies given to other apps (`mail_core::sealed`).
+                // Decrypted copies given to other apps (`mail_core::sealed`),
+                // after closing Quick Look, which may show one (this runs on
+                // the main thread).
+                #[cfg(target_os = "macos")]
+                quick_look::close_on_main_thread();
                 if let Some(state) = app.try_state::<AppState>() {
                     mail_core::sealed::empty_dir(&state.opened_dir);
                 }
