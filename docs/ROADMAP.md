@@ -12358,7 +12358,7 @@ within Mimestream and can't sync with Gmail.
       mail has no images, so an image attachment and the image menu weren't
       tried by hand.)*
 
-- [ ] An attachment or email image still on its way when "Delete all
+- [x] An attachment or email image still on its way when "Delete all
       data" or Clear cache runs can leave a decrypted copy behind *(found
       2026-12-12 in the second review of branch `quick-look`; older than
       that branch)*. Opening, Quick Look and an image's menu item write
@@ -12369,6 +12369,19 @@ within Mimestream and can't sync with Gmail.
       that is then deleted under it. A fix would keep those copies from
       being written while the folder is being emptied, and drop the
       requests that started before it.
+      *(Done 2026-12-12, branch `opened-race`: the folder is now
+      `sealed::OpenedCopies`. A request takes a pass before its download
+      and writes its copy after. Delete all data and Clear cache shut the
+      gate before Quick Look closes, and quitting shuts it too. A pass taken
+      before or during that emptying is refused, so a late download writes
+      nothing and the app says it couldn't open the file. A copy
+      written just before the gate shut is deleted with the rest, and Quick
+      Look's own ticket keeps it from showing. The gate stays shut until
+      every emptying under way has ended. It works within one running copy
+      of the app: two copies sharing one cache (a dev build next to the
+      installed app) each have their own. Rust tests cover a pass taken
+      before, during and after an emptying, and two emptyings that overlap.
+      See Architecture decisions, 2026-12-12.)*
 
 - [x] Clearing the cache with a conversation open leaves the reader
       saying "not found: thread" *(found by the owner, 2026-12-12)*: the
