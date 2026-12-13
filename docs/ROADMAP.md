@@ -12070,7 +12070,11 @@ within Mimestream and can't sync with Gmail.
         still holds when the desktop's changes) *(2026-12-07: Tauri 2.13,
         merged from main, brings tao 0.38 and gtk 0.19; the workaround now
         builds on gtk 0.19 and stays until it's tried without it in the
-        VMs)*
+        VMs)* *(2026-12-13: removed for "System", which tao 0.38 now
+        follows from the desktop; a chosen light or dark is still put back
+        when the desktop's preference changes (`theme::linux::watch`),
+        since tao 0.38 still applies the desktop's change over it. To tick
+        once it's tried in the VMs.)*
   - [ ] Merged from main 2026-12-07 (0.5.0), to try in the VMs: Copy on a
         sign-in code, a tracking number and a link (Linux copies through
         GTK's clipboard, and marks a code as a secret with KDE's
