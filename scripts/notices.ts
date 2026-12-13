@@ -100,7 +100,7 @@ export function noticesTarget(text: string): string | undefined {
 
 /** One package built into the app, as found on disk. */
 export type NoticePackage = {
-  kind: "Rust crate" | "JavaScript package";
+  kind: "Rust crate" | "JavaScript package" | "Prebuilt library";
   name: string;
   version: string;
   /** The license its manifest declares (an SPDX expression, as a rule). */
