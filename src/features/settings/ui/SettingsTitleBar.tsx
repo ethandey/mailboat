@@ -1,16 +1,18 @@
 import { sectionFor, type SettingsSectionId } from "../model/sections";
 import { IS_MAC } from "../../../shared/lib/platform";
+import { useFullscreen } from "../../../app/useFullscreen";
 
 /** Room for the macOS traffic lights, as in the mail toolbar. */
 const TRAFFIC_LIGHTS_WIDTH = IS_MAC ? 80 : 8;
 
 /** The title bar while Settings is open: drags the window and says where you are. */
 export function SettingsTitleBar({ section }: { section: SettingsSectionId }) {
+  const fullscreen = useFullscreen();
   return (
     <header
       data-tauri-drag-region
       className="flex h-10 shrink-0 items-center gap-2 pr-2 text-[13px]"
-      style={{ paddingLeft: TRAFFIC_LIGHTS_WIDTH + 8 }}
+      style={{ paddingLeft: (fullscreen ? 0 : TRAFFIC_LIGHTS_WIDTH) + 8 }}
     >
       <span data-tauri-drag-region className="text-muted">
         Settings

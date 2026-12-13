@@ -26,10 +26,13 @@ import {
 } from "../shared/ui/icons";
 import { type SearchOptionsProps, TitleSearch } from "./TitleSearch";
 import { accelLabel, IS_MAC } from "../shared/lib/platform";
+import { useFullscreen } from "./useFullscreen";
 
 /** Room for the macOS traffic lights at the left of the toolbar (Windows
  * keeps its window buttons in its own title bar). */
 const TRAFFIC_LIGHTS_WIDTH = IS_MAC ? 80 : 8;
+/** The left edge when the window is full screen and they are gone. */
+const FULLSCREEN_LEFT = 8;
 
 /** The Label button, which `l` also opens the picker under. */
 export const LABEL_BUTTON_ID = "toolbar-label";
@@ -153,12 +156,13 @@ export function Toolbar({
   // Once the bar has been measured, buttons coming back from the More menu
   // fade in (not the ones there when the window opens).
   const settled = placement !== null;
+  const fullscreen = useFullscreen();
   return (
     <header
       ref={barRef}
       data-tauri-drag-region
       className="relative flex h-10 shrink-0 items-center gap-0.5 pr-2"
-      style={{ paddingLeft: TRAFFIC_LIGHTS_WIDTH }}
+      style={{ paddingLeft: fullscreen ? FULLSCREEN_LEFT : TRAFFIC_LIGHTS_WIDTH }}
     >
       <div ref={leftRef} data-toolbar-start className="flex">
         <ToolButton

@@ -63,6 +63,12 @@ pub struct AccountsChangedEvent;
 #[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
 pub struct OpenSettingsEvent;
 
+/// The main window entered or left full screen (`true` when it is full
+/// screen). On macOS the traffic lights are gone then, so the toolbar
+/// doesn't leave room for them.
+#[derive(Debug, Clone, Serialize, Deserialize, Type, Event)]
+pub struct FullscreenEvent(pub bool);
+
 pub struct TauriSyncEvents {
     pub app: AppHandle,
     pub log: std::sync::Arc<crate::sync_log::SyncLog>,

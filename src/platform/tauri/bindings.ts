@@ -41,6 +41,11 @@ export const commands = {
 	 */
 	accountRemove: (accountId: AccountId) => typedError<AccountRemoved, AppError>(__TAURI_INVOKE("account_remove", { accountId })),
 	/**
+	 *  Whether the main window is full screen now (`FullscreenEvent` says when
+	 *  that changes).
+	 */
+	windowIsFullscreen: () => __TAURI_INVOKE<boolean>("window_is_fullscreen"),
+	/**
 	 *  Deletes everything the app keeps: asks Google to end every account's
 	 *  sign-in, then removes every account (its token, mail and images), then the
 	 *  rest of the database (settings, per-sender choices, summaries, usage and
@@ -672,6 +677,7 @@ export const events = {
 	aiLineSummaryEvent: makeEvent<AiLineSummaryEvent>("ai-line-summary-event"),
 	aiTextEvent: makeEvent<AiTextEvent>("ai-text-event"),
 	emailMenuEvent: makeEvent<EmailMenuEvent>("email-menu-event"),
+	fullscreenEvent: makeEvent<FullscreenEvent>("fullscreen-event"),
 	identitiesChangedEvent: makeEvent<IdentitiesChangedEvent>("identities-changed-event"),
 	mailChangedEvent: makeEvent<MailChangedEvent>("mail-changed-event"),
 	mailtoEvent: makeEvent<MailtoEvent>("mailto-event"),
@@ -1266,6 +1272,13 @@ export type FieldKind =
 "choice" | 
 /**  Filled in by the app, and changeable before inserting. */
 "auto";
+
+/**
+ *  The main window entered or left full screen (`true` when it is full
+ *  screen). On macOS the traffic lights are gone then, so the toolbar
+ *  doesn't leave room for them.
+ */
+export type FullscreenEvent = boolean;
 
 /**  An account's From addresses (Gmail "Send mail as") changed. */
 export type IdentitiesChangedEvent = {

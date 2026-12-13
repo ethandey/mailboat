@@ -230,6 +230,14 @@ pub struct AccountRemoved {
     pub revoked: bool,
 }
 
+/// Whether the main window is full screen now (`FullscreenEvent` says when
+/// that changes).
+#[tauri::command]
+#[specta::specta]
+pub fn window_is_fullscreen(window: tauri::WebviewWindow) -> bool {
+    window.is_fullscreen().unwrap_or(false)
+}
+
 /// Disconnects an account: stops its sync, tells Google to end its sign-in
 /// (best effort), deletes its cached mail and its downloaded images, and removes its token from the keychain. Nothing changes in Gmail
 /// itself.

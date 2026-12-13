@@ -39,8 +39,9 @@ use tauri::Manager;
 use tauri_specta::{collect_commands, collect_events, Builder, Event};
 
 use crate::events::{
-    AccountsChangedEvent, IdentitiesChangedEvent, MailChangedEvent, MailtoEvent, MenuCommandEvent,
-    OpenSettingsEvent, SyncProgressEvent, SyncStatusEvent, TauriSyncEvents, ViewRequestEvent,
+    AccountsChangedEvent, FullscreenEvent, IdentitiesChangedEvent, MailChangedEvent, MailtoEvent,
+    MenuCommandEvent, OpenSettingsEvent, SyncProgressEvent, SyncStatusEvent, TauriSyncEvents,
+    ViewRequestEvent,
 };
 use crate::state::{AppDirs, AppState};
 
@@ -58,6 +59,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::account_add,
             commands::account_add_cancel,
             commands::account_remove,
+            commands::window_is_fullscreen,
             commands::data_delete_all,
             commands::threads_list,
             commands::threads_kept,
@@ -211,6 +213,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             MailChangedEvent,
             IdentitiesChangedEvent,
             OpenSettingsEvent,
+            FullscreenEvent,
             AccountsChangedEvent,
             MailtoEvent,
             ViewRequestEvent,
@@ -295,7 +298,10 @@ pub fn run() {
         .manage(ai::AiState::new())
         .manage(login_item::Offered(mode.is_normal()))
         // macOS: closing the window keeps the app running (keep_running.rs).
-        .on_window_event(keep_running::on_window_event)
+        .on_window_event(|window, event| {
+            keep_running::on_window_event(window, event);
+            announce_fullscreen(window, event);
+        })
         .register_uri_scheme_protocol(mail_core::mail::links::SCHEME, |ctx, request| {
             links::handle(ctx.app_handle(), &request)
         })
@@ -639,6 +645,20 @@ fn watch_other_copies(app: tauri::AppHandle, db: Arc<Db>) {
             let _ = AccountsChangedEvent.emit(&app);
         }
     });
+}
+
+/// Tells the window when the main window enters or leaves full screen:
+/// only when that changes, not on every resize.
+fn announce_fullscreen(window: &tauri::Window, event: &tauri::WindowEvent) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static LAST: AtomicBool = AtomicBool::new(false);
+    if window.label() != "main" || !matches!(event, tauri::WindowEvent::Resized(_)) {
+        return;
+    }
+    let now = window.is_fullscreen().unwrap_or(false);
+    if LAST.swap(now, Ordering::Relaxed) != now {
+        let _ = FullscreenEvent(now).emit(window);
+    }
 }
 
 #[cfg(test)]
