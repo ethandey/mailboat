@@ -467,6 +467,26 @@ mod linux {
             connection: Connection,
             on_click: impl Fn(Option<ThreadId>) + Send + 'static,
         ) -> zbus::Result<Service> {
+            Self::start(connection, on_click, None)
+        }
+
+        /// As `connect`, with `hold` called before each Notify, after the
+        /// service has been asked who it is: a test holds the post there
+        /// while the service changes hands.
+        #[cfg(test)]
+        pub(crate) fn connect_holding(
+            connection: Connection,
+            on_click: impl Fn(Option<ThreadId>) + Send + 'static,
+            hold: Hold,
+        ) -> zbus::Result<Service> {
+            Self::start(connection, on_click, Some(hold))
+        }
+
+        fn start(
+            connection: Connection,
+            on_click: impl Fn(Option<ThreadId>) + Send + 'static,
+            hold: Option<Hold>,
+        ) -> zbus::Result<Service> {
             let signals = MessageIterator::for_match_rule(
                 MatchRule::builder()
                     .msg_type(Type::Signal)
@@ -550,6 +570,7 @@ mod linux {
                 shown: Arc::clone(&shown),
                 rounds: Arc::clone(&rounds),
                 alive: Arc::clone(&alive),
+                hold,
             };
             std::thread::spawn(move || worker.run(queue));
 
@@ -634,12 +655,16 @@ mod linux {
             )
     }
 
+    /// Called by the worker before each Notify (tests only).
+    type Hold = Box<dyn Fn() + Send>;
+
     /// The thread that makes every call, one at a time.
     struct Worker {
         connection: Connection,
         shown: Arc<Mutex<Shown>>,
         rounds: Arc<Rounds>,
         alive: Arc<AtomicBool>,
+        hold: Option<Hold>,
     }
 
     impl Worker {
@@ -731,6 +756,9 @@ mod linux {
                 } else {
                     notice.body.clone()
                 };
+                if let Some(hold) = &self.hold {
+                    hold();
+                }
                 let mut hints: std::collections::HashMap<&str, Value> =
                     std::collections::HashMap::new();
                 hints.insert("desktop-entry", Value::from(mail_core::brand::NAME));
@@ -1362,6 +1390,7 @@ mod linux_tests {
     fn a_post_to_a_service_that_just_left_reaches_the_one_that_took_its_place() {
         use zbus::fdo::{RequestNameFlags, RequestNameReply};
         const NAME: &str = "org.freedesktop.Notifications";
+        const WAIT: Duration = Duration::from_secs(15);
         let Some(bus) = bus() else { return };
         // The first service: owns the name and won't give it up while it's
         // on the bus.
@@ -1388,30 +1417,61 @@ mod linux_tests {
             RequestNameReply::InQueue
         );
         let first = unique(&leaving);
-        // Answers GetCapabilities, then closes at once, in the same thread.
-        let answered = std::thread::spawn(move || {
+        // Answers GetCapabilities, then leaves the bus.
+        let (left, has_left) = mpsc::channel();
+        std::thread::spawn(move || {
             let call = zbus::blocking::MessageIterator::from(&leaving)
-                .map(|msg| msg.unwrap())
+                .filter_map(Result::ok)
                 .find(|msg| {
                     let header = msg.header();
                     header.message_type() == zbus::message::Type::MethodCall
                         && header.member().map(|m| m.as_str()) == Some("GetCapabilities")
-                })
-                .unwrap();
-            leaving
-                .reply(&call.header(), &vec!["body", "body-markup", "actions"])
-                .unwrap();
-            leaving.close().unwrap();
+                });
+            if let Some(call) = call {
+                let _ = leaving.reply(&call.header(), &vec!["body", "body-markup", "actions"]);
+            }
+            let _ = leaving.close();
+            let _ = left.send(());
         });
-        let (service, _clicks) = connect(&bus);
+        // The post is held after the first service answered, until it's
+        // gone from the bus; dropping `release` lets every post through.
+        let (reached, at_post) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let released = Mutex::new(released);
+        let reached = Mutex::new(reached);
+        let (service, _clicks) = {
+            let (clicked, clicks) = mpsc::channel();
+            let service = Service::connect_holding(
+                client(&bus),
+                move |thread| {
+                    let _ = clicked.send(thread);
+                },
+                Box::new(move || {
+                    let _ = reached.lock().unwrap().send(());
+                    let _ = released.lock().unwrap().recv_timeout(WAIT);
+                }),
+            )
+            .unwrap();
+            (service, clicks)
+        };
         service.post(notice(42));
-        answered.join().unwrap();
-        eventually("posted to the one that took the name", || {
-            next.issued.lock().unwrap().len() == 1
+        at_post.recv_timeout(WAIT).expect("the post reached Notify");
+        has_left
+            .recv_timeout(WAIT)
+            .expect("the first service answered GetCapabilities and left");
+        let observer = zbus::blocking::fdo::DBusProxy::new(&taking_over).unwrap();
+        eventually("the first service's name is gone", || {
+            !observer
+                .name_has_owner(first.as_str().try_into().unwrap())
+                .unwrap()
         });
-        let shown = service.shown_keys();
-        assert_eq!(shown, vec![(unique(&taking_over), 1)]);
-        assert_ne!(shown[0].0, first);
+        drop(release);
+        eventually("posted to the one that took the name", || {
+            !service.shown_keys().is_empty()
+        });
+        assert_eq!(service.shown_keys(), vec![(unique(&taking_over), 1)]);
+        assert_eq!(next.caps_asked.load(Ordering::Acquire), 1);
+        assert_eq!(next.asked.load(Ordering::Acquire), 1);
     }
 
     #[test]

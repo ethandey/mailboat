@@ -12100,8 +12100,8 @@ within Mimestream and can't sync with Gmail.
         workaround above, so there is nothing left to test there; the
         notification test lets a stand-in service answer `GetCapabilities`
         and leave the bus while a second one waits in D-Bus's queue for the
-        name, and checks that the notification reaches the second. It fails
-        without the resend.)*
+        name, holds the post until the first has left, and checks that the
+        notification reaches the second. It fails without the resend.)*
   - [x] Email links (`mailto:`): the desktop entry claims the scheme, and
         Settings reads and sets the default through `xdg-settings`
   - [x] The click on a notification opens its conversation (the default
