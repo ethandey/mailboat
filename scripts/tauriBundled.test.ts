@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { noticesText } from "./notices";
 import { bundledComponents } from "./sbom";
 import { bundledNotices, GSTREAMER_PLUGIN, gstreamerArch, TAURI_CLI } from "./tauriBundled";
 
@@ -49,17 +50,26 @@ describe("what Tauri's bundler adds to the Linux packages", () => {
     }
   });
 
-  it("gives the notices the plugin with its license and authors", () => {
-    expect(bundledNotices("x86_64-unknown-linux-gnu")).toEqual([
-      {
-        kind: "Prebuilt library",
-        name: "gst-plugin-tauri",
-        version: "0.0.2",
-        license: "MIT OR Apache-2.0",
-        repository: "https://github.com/tauri-apps/tauri-gstreamer-plugin",
-        authors: ["Tauri Programme within The Commons Conservancy"],
-        files: [],
-      },
-    ]);
+  it("gives the notices the plugin with its own MIT license, copyright line included", () => {
+    const [plugin, ...rest] = bundledNotices("x86_64-unknown-linux-gnu");
+    expect(rest).toEqual([]);
+    expect(plugin).toMatchObject({
+      kind: "Prebuilt library, in the .deb and .rpm only",
+      name: "gst-plugin-tauri",
+      version: "0.0.2",
+      license: "MIT OR Apache-2.0",
+      repository: "https://github.com/tauri-apps/tauri-gstreamer-plugin",
+    });
+    const { text, missing } = noticesText({
+      app: "App",
+      version: "0.0.0",
+      target: "x86_64-unknown-linux-gnu",
+      packages: [plugin!],
+      standard: {},
+    });
+    expect(missing).toEqual([]);
+    expect(text).toContain("gst-plugin-tauri 0.0.2 (Prebuilt library, in the .deb and .rpm only)");
+    expect(text).toContain("Copyright (c) 2017 - Present Tauri Apps Contributors");
+    expect(text).not.toContain("<copyright holders>");
   });
 });

@@ -11,6 +11,8 @@
 // the asset protocol is on, which the app doesn't use (docs/ARCHITECTURE.md,
 // 2026-12-07). The crates the plugin links in are its own, not listed here.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { NoticePackage } from "./notices";
 
 /** The Tauri CLI these were read from; a test fails when `bun.lock` moves on. */
@@ -38,19 +40,30 @@ export function gstreamerArch(target: string): "x86_64" | "aarch64" | undefined 
   return undefined;
 }
 
-/** The plugin as the notices list it, for a Linux target; none elsewhere. */
+/**
+ * The plugin as the notices list it, for a Linux target; none elsewhere.
+ * Its license file is the one in its tagged release
+ * (`bundled-licenses/gst-plugin-tauri/LICENSE-MIT`, copied from
+ * gst-plugin-tauri-v0.0.2), so its own copyright line goes into the
+ * notices. The notices are shared by the three packages, so the entry says
+ * it's in the `.deb` and `.rpm` only.
+ */
 export function bundledNotices(target: string): NoticePackage[] {
   if (!gstreamerArch(target)) return [];
   const p = GSTREAMER_PLUGIN;
+  const mit = readFileSync(
+    join(import.meta.dirname, "bundled-licenses/gst-plugin-tauri/LICENSE-MIT"),
+    "utf8",
+  );
   return [
     {
-      kind: "Prebuilt library",
+      kind: "Prebuilt library, in the .deb and .rpm only",
       name: p.name,
       version: p.version,
       license: p.license,
       repository: p.repository,
       authors: [...p.authors],
-      files: [],
+      files: [{ name: "LICENSE-MIT", text: mit }],
     },
   ];
 }

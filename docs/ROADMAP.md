@@ -12003,7 +12003,8 @@ within Mimestream and can't sync with Gmail.
         there is none
   - [x] A second launch hands over to the running copy (single instance)
   - [x] `cargo deny` checks Linux; the Linux-only advisories reviewed
-  - [x] Privacy policy: the Linux keyring and disk encryption
+  - [x] Privacy policy: the Linux keyring *(disk encryption moved to the
+        0.6.0 release docs item, 2026-12-13)*
   - [ ] The encrypted cache (0.4.0, merged from main 2026-11-27) on
         Linux: the key goes to the desktop's keyring like the sign-ins, and
         a keyring that can't answer (locked, or no default keyring) stops
