@@ -1350,6 +1350,70 @@ mod linux_tests {
         ));
     }
 
+    /// The service answers what it reads, then leaves the bus before the
+    /// post reaches it (a restart), so the bus itself says the name it
+    /// answered from is gone; the post is asked again and reaches the
+    /// service that holds the name now (asked for in the code review,
+    /// round 11). D-Bus's own name queue makes it happen every run: the
+    /// next service waits for the name and takes it as the first leaves,
+    /// and the first closes right after its answer, so the bus has seen it
+    /// go before the post can arrive.
+    #[test]
+    fn a_post_to_a_service_that_just_left_reaches_the_one_that_took_its_place() {
+        use zbus::fdo::{RequestNameFlags, RequestNameReply};
+        const NAME: &str = "org.freedesktop.Notifications";
+        let Some(bus) = bus() else { return };
+        // The first service: owns the name and won't give it up while it's
+        // on the bus.
+        let leaving = client(&bus);
+        assert_eq!(
+            leaving
+                .request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into())
+                .unwrap(),
+            RequestNameReply::PrimaryOwner
+        );
+        // The next one: queued for the name.
+        let next = Fake::default();
+        let taking_over = connection::Builder::address(bus.address.as_str())
+            .unwrap()
+            .serve_at("/org/freedesktop/Notifications", next.clone())
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(
+            taking_over
+                // Neither DoNotQueue nor ReplaceExisting: it waits in line.
+                .request_name_with_flags(NAME, RequestNameFlags::AllowReplacement.into())
+                .unwrap(),
+            RequestNameReply::InQueue
+        );
+        let first = unique(&leaving);
+        // Answers GetCapabilities, then closes at once, in the same thread.
+        let answered = std::thread::spawn(move || {
+            let call = zbus::blocking::MessageIterator::from(&leaving)
+                .map(|msg| msg.unwrap())
+                .find(|msg| {
+                    let header = msg.header();
+                    header.message_type() == zbus::message::Type::MethodCall
+                        && header.member().map(|m| m.as_str()) == Some("GetCapabilities")
+                })
+                .unwrap();
+            leaving
+                .reply(&call.header(), &vec!["body", "body-markup", "actions"])
+                .unwrap();
+            leaving.close().unwrap();
+        });
+        let (service, _clicks) = connect(&bus);
+        service.post(notice(42));
+        answered.join().unwrap();
+        eventually("posted to the one that took the name", || {
+            next.issued.lock().unwrap().len() == 1
+        });
+        let shown = service.shown_keys();
+        assert_eq!(shown, vec![(unique(&taking_over), 1)]);
+        assert_ne!(shown[0].0, first);
+    }
+
     #[test]
     fn a_service_answering_that_its_gone_is_not_posted_to_twice() {
         let Some(bus) = bus() else { return };

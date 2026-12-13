@@ -12087,7 +12087,7 @@ within Mimestream and can't sync with Gmail.
         *(Done 2026-12-13: `scripts/tauriBundled.ts` adds it for the Linux
         targets, with the digests Tauri CLI 2.13.0 pins; a test ties it to
         the CLI version in `bun.lock`.)*
-  - [ ] Tests the reviews asked for but the branch doesn't have *(code
+  - [x] Tests the reviews asked for but the branch doesn't have *(code
         review, round 11, 2026-11-25)*: the theme's timing on Linux (the
         test checks the rule for dropping a late answer from the desktop,
         not that the app applies it, nor the order of the desktop's answer
@@ -12096,7 +12096,12 @@ within Mimestream and can't sync with Gmail.
         (the test checks the rule, and that a service's own "gone" answer
         isn't resent; making the bus say it in a test needs the service to
         leave after it answers `GetCapabilities` and before `Notify` reaches
-        it)
+        it) *(Done 2026-12-13: the theme's timing code went with the
+        workaround above, so there is nothing left to test there; the
+        notification test lets a stand-in service answer `GetCapabilities`
+        and leave the bus while a second one waits in D-Bus's queue for the
+        name, and checks that the notification reaches the second. It fails
+        without the resend.)*
   - [x] Email links (`mailto:`): the desktop entry claims the scheme, and
         Settings reads and sets the default through `xdg-settings`
   - [x] The click on a notification opens its conversation (the default
