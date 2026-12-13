@@ -16,8 +16,13 @@ use mail_core::settings::Theme;
 use tauri::AppHandle;
 
 pub fn apply(app: &AppHandle, theme: Theme) {
+    // On Linux a theme already applied isn't applied again: for "System"
+    // tao reads the desktop's on the main thread, and a stalled portal
+    // would hold the window up on every settings save.
     #[cfg(target_os = "linux")]
-    linux::choose(theme);
+    if !linux::choose(theme) {
+        return;
+    }
     app.set_theme(match theme {
         Theme::System => None,
         Theme::Light => Some(tauri::Theme::Light),
@@ -37,9 +42,10 @@ pub mod linux {
     const UNSET: u8 = u8::MAX;
 
     /// Records a choice before it's applied, so `watch` sees it, never the
-    /// one before.
-    pub(super) fn choose(theme: Theme) {
-        CHOICE.store(code(theme), Ordering::Release);
+    /// one before. False when it was already the choice.
+    pub(super) fn choose(theme: Theme) -> bool {
+        let chosen = code(theme);
+        CHOICE.swap(chosen, Ordering::AcqRel) != chosen
     }
 
     fn code(theme: Theme) -> u8 {
@@ -89,6 +95,15 @@ pub mod linux {
             assert_eq!(held(code(Theme::Light)), Some(false));
             assert_eq!(held(code(Theme::Dark)), Some(true));
             assert_eq!(held(UNSET), None);
+        }
+
+        #[test]
+        fn a_theme_already_chosen_is_not_applied_again() {
+            choose(Theme::Dark);
+            assert!(!choose(Theme::Dark));
+            assert!(choose(Theme::System));
+            assert!(!choose(Theme::System));
+            assert!(choose(Theme::Light));
         }
     }
 }

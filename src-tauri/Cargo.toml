@@ -59,10 +59,10 @@ tauri-plugin-single-instance = "2"
 # features, through that plugin and the single-instance plugin.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5"
-# Linux: holds a theme chosen in Settings against tao 0.37 changing GTK's
-# "prefer dark" under it (src/theme.rs), and copies text with GTK's
-# clipboard (src/email_menu.rs). Already in the build through Tauri, at the
-# same version.
+# Linux: holds a theme chosen in Settings against tao changing GTK's
+# "prefer dark" under it when the desktop's changes (src/theme.rs), and
+# copies text with GTK's clipboard (src/email_menu.rs). Already in the
+# build through Tauri, at the same version.
 gtk = "0.19"
 
 [target.'cfg(windows)'.dependencies]
