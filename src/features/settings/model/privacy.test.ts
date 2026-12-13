@@ -49,6 +49,9 @@ describe("what leaves the computer", () => {
   it("says nothing goes to a cloud model when everything runs on the Mac", () => {
     const r = row(settings(), "cloudAi");
     expect(r.when).toBe("Never.");
+    // Writing help reads the conversation being answered, not only the
+    // text and instructions given.
+    expect(r.gets).toContain("a conversation to summarize or answer");
     expect(r.now).toContain("Nothing is set to a cloud provider");
   });
 
@@ -216,6 +219,18 @@ describe("what stays on the computer", () => {
     expect(STAYS_ON_THIS_COMPUTER).toContain(
       "Your saved searches, until you delete them or delete all data; one saved for a single account is deleted with that account.",
     );
+    // Writing styles live on the account's row (`accounts.writing_style`),
+    // so they go with the account and with all data, and are sent only
+    // inside a writing request (`ai::tasks::write`).
+    expect(STAYS_ON_THIS_COMPUTER).toContain(
+      "Each account's writing style, until you change it, remove the account or delete all data. It goes out only with that account's requests for writing help, when Claude or ChatGPT writes.",
+    );
+    // Per-sender choices for images and colors are kept by address, both
+    // ways (`sender_image_prefs`, `sender_color_prefs`,
+    // `sender_color_adapted`): erased with all data, kept with an account.
+    expect(STAYS_ON_THIS_COMPUTER).toContain(
+      "The image and color choices you make for a sender, for all your accounts, until you delete all data. Removing an account keeps them.",
+    );
   });
 
   it("says what notifications show, as Settings → Notifications has it", () => {
@@ -254,5 +269,6 @@ describe("what stays on the computer", () => {
     expect(cache).toContain(
       "unencrypted copy, deleted when the app quits or starts again once no other app has it open",
     );
+    expect(cache).toContain("An attachment or an email's image you open in another app");
   });
 });

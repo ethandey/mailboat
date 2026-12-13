@@ -1,5 +1,5 @@
 //! Handing downloaded attachments to the operating system: open with the
-//! default app, Quick Look, reveal in Finder, and marking them as
+//! default app, reveal in Finder, and marking them as
 //! downloaded from the internet (macOS's quarantine flag, Windows' Mark of
 //! the Web) as browsers do.
 
@@ -50,14 +50,6 @@ pub fn quarantine(path: &Path) {
 /// Opens a file with its default app.
 pub fn open(path: &Path) -> Result<(), CoreError> {
     open::that_detached(path).map_err(|e| CoreError::Other(format!("could not open the file: {e}")))
-}
-
-/// Shows a Quick Look preview (macOS); elsewhere opens the file.
-pub fn quick_look(path: &Path) -> Result<(), CoreError> {
-    #[cfg(target_os = "macos")]
-    return spawn(Command::new("qlmanage").arg("-p").arg(path));
-    #[cfg(not(target_os = "macos"))]
-    return open(path);
 }
 
 /// The bytes taken by the files under `dir` (0 if it doesn't exist).

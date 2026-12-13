@@ -22,6 +22,14 @@ Codex setting that adds a tool is turned off, and ChatGPT pauses if Codex
 keeps one on that hasn't been reviewed, but nothing on your computer stops
 a tool that reads files.
 
+Settings → AI → Writing style gives each account a few words on how drafts
+from it should sound ("Friendly and professional" for work, "Friendly and
+casual" for personal mail). The writing assistant follows the style of the
+account in From when it writes an email: a new message, a reply or a
+forward's note. It stays on the
+computer, and goes to the provider only with that account's writing
+requests.
+
 If Connect's browser sign-in doesn't finish, run the sign-in command in
 Terminal once, then press Connect again. Disconnecting only stops Mailboat
 using it; the tool stays signed in.

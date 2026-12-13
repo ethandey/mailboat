@@ -48,7 +48,7 @@ pub fn open(app: &AppHandle, link: &str) -> bool {
         return false;
     };
     app.state::<MailtoQueue>().0.lock().unwrap().push(parsed);
-    bring_forward(app);
+    crate::keep_running::show_window(app);
     // A second copy can hand a link over before setup has mounted the
     // events (the single-instance plugin listens from the first plugin
     // on), and emitting then panics. The link waits in the queue, which
@@ -67,15 +67,6 @@ pub fn events_ready() {
     EVENTS_READY.store(true, Ordering::Release);
 }
 
-/// Shows the main window and gives it the focus.
-pub fn bring_forward(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
-
 /// Opens any `mailto:` link among a launch's arguments (Windows, Linux).
 /// Returns whether one was opened.
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
@@ -90,7 +81,7 @@ pub fn open_args(app: &AppHandle, args: impl IntoIterator<Item = String>) -> boo
 /// The program in a registry command line: `"C:\…\app.exe" "%1"` gives
 /// `C:\…\app.exe`.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn program_in_command(command: &str) -> Option<&str> {
+pub(crate) fn program_in_command(command: &str) -> Option<&str> {
     let command = command.trim();
     match command.strip_prefix('"') {
         Some(rest) => rest.split('"').next(),

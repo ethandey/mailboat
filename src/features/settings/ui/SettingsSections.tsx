@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useId, useState, useSyncExternalStore } from "react";
 import {
   commands,
   type Account,
@@ -25,6 +25,8 @@ import {
   useIdentities,
   useOutsideRule,
   useMakeDefaultMailApp,
+  useOpenAtLogin,
+  useSetOpenAtLogin,
   useSaveAppSettings,
   useSetAccountColor,
 } from "../../../shared/lib/queries";
@@ -39,6 +41,7 @@ import { SHORTCUTS } from "../../mailbox/model/shortcuts";
 import type {
   AppSettings,
   DockBadge,
+  EmailColors,
   NotificationContent,
   NotifyFor,
   RemoteImages,
@@ -92,6 +95,7 @@ import { AppIconPicker } from "./AppIconPicker";
 import { IS_MAC, PLATFORM, revealLabel, systemName } from "../../../shared/lib/platform";
 import { iconSetting, shownIcon } from "../model/appIcon";
 import { defaultMailAppRow } from "../model/mailApp";
+import { runningRows } from "../model/openAtLogin";
 import { describeImageCache, IMAGE_CACHE_SIZES } from "../model/imageCache";
 import { APP_NAME } from "../../../shared/lib/brand";
 import { leavesRows, staysOnThisComputer } from "../model/privacy";
@@ -112,6 +116,7 @@ export function GeneralSection() {
   return (
     <>
       <DefaultMailAppGroup />
+      <RunningGroup />
       <Group title="About">
         <Row label={`${APP_NAME}`} description={info ? `Version ${info.version}` : undefined} />
         <Row label="Updates" description={describeUpdate(update)}>
@@ -262,6 +267,50 @@ function DefaultMailAppGroup() {
   );
 }
 
+/**
+ * Open at login, and on the Mac what closing the window does
+ * (`runningRows`).
+ */
+function RunningGroup() {
+  const current = useOpenAtLogin().data;
+  const setOn = useSetOpenAtLogin();
+  const descriptionId = useId();
+  if (!current) return null;
+  const rows = runningRows(current);
+  if (!rows.login && !rows.closing) return null;
+  return (
+    <Group title="Running">
+      {rows.login && (
+        <Row
+          label="Open at login"
+          description={rows.login.description}
+          descriptionId={descriptionId}
+        >
+          {rows.login.action && (
+            <Button onClick={() => void commands.openAtLoginSettings()}>{rows.login.action}</Button>
+          )}
+          <Toggle
+            label="Open at login"
+            describedBy={descriptionId}
+            on={rows.login.on}
+            disabled={setOn.isPending}
+            onChange={(on) =>
+              setOn.mutate(on, {
+                onError: (e) =>
+                  showToast({
+                    tone: "error",
+                    message: `Open at login didn’t change: ${errorText(e)}`,
+                  }),
+              })
+            }
+          />
+        </Row>
+      )}
+      {rows.closing && <Row label="Closing the window" description={rows.closing} />}
+    </Group>
+  );
+}
+
 export function AccountsSection({
   accounts,
   syncStates,
@@ -370,7 +419,7 @@ function AccountGroup({
         <>
           <AccountAvatar account={account} state={state} />
           <span className="truncate">{name || account.email}</span>
-          {name && <span className="truncate font-normal text-content/45">{account.email}</span>}
+          {name && <span className="truncate font-normal text-muted">{account.email}</span>}
         </>
       }
     >
@@ -812,6 +861,18 @@ export function ViewingSection() {
             onChange={(order) => viewingPrefs.set({ ...prefs, order })}
           />
         </Row>
+        <Row
+          label="Email colors"
+          description="Adapted emails follow the theme, with their colors adjusted in dark mode. Original shows formatted emails on white, as their senders made them; plain text still follows the theme. A sender you switch in the reader keeps that choice."
+        >
+          <Segmented
+            label="Email colors"
+            value={settings?.emailColors ?? "adapted"}
+            options={EMAIL_COLORS}
+            onChange={(emailColors) => update({ emailColors })}
+            disabled={!settings}
+          />
+        </Row>
       </Group>
       <InboxCategoriesGroup settings={settings} update={update} />
       <Group title="Search">
@@ -1102,6 +1163,11 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: "dark", label: "Dark" },
 ];
 
+const EMAIL_COLORS: { value: EmailColors; label: string }[] = [
+  { value: "adapted", label: "Adapted" },
+  { value: "original", label: "Original" },
+];
+
 export function AppearanceSection({
   header,
 }: {
@@ -1203,7 +1269,7 @@ export function AppearanceSection({
                 "sidebarTint",
                 "Window",
                 "--glass-sidebar-base",
-                "The glass behind everything: sidebar, reader and list.",
+                "The glass behind everything: sidebar, reader and list. In the light theme, also how much shows through under an open email.",
               ],
               [
                 "listTint",
@@ -1414,9 +1480,7 @@ export function ToyboxSection() {
               onChange={(id) => emptyToy.set(id)}
             />
             {toyInfo && (
-              <p className="mt-2 text-[12px] leading-relaxed text-content/45">
-                {toyInfo.description}
-              </p>
+              <p className="mt-2 text-[12px] leading-relaxed text-muted">{toyInfo.description}</p>
             )}
           </div>
         )}
@@ -1462,7 +1526,7 @@ export function ToyboxSection() {
             </div>
             <div className="px-4 pb-2">
               <div className="text-[13px] font-medium text-content">Colors</div>
-              <div className="mt-1 text-[12px] leading-relaxed text-content/45">
+              <div className="mt-1 text-[12px] leading-relaxed text-muted">
                 “Mono + accent” and “Accent” follow the accent color in Appearance.
               </div>
             </div>

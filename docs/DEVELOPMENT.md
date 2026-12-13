@@ -275,7 +275,16 @@ too. `bun run test:browser:slow` runs the tests with the page kept busy most
 of the time (`tests/browser/slowMachine.ts`), as on a loaded CI runner, so
 check such a test with it before trusting it; the whole suite takes about 25
 minutes this way. A test that measures motion drives the page's clock
-(`tests/browser/time.ts`) rather than waiting real time. A test that checks
+(`tests/browser/time.ts`) rather than waiting real time. Use `holdTime` and
+`advance` from there, not `page.clock.pauseAt` or `page.clock.runFor`:
+Playwright's own calls wait on every frame of the page, and WebKit never
+answers in an email's frame, which runs no script, so once an email is open
+they wait forever. With the clock held, a hover works like any other step:
+move the pointer, `advance` by less than the hover's delay to see that
+nothing has changed yet, then past it (the email buttons' test in
+`email-actions.spec.ts` does this). `driveTime` holds each CSS transition
+from the moment it starts, so a slow page can't run one to its end before
+the test moves time on. A test that checks
 what shows while the harness's fake Rust side is still answering (stand-ins
 while the AI's reply ideas load, for example) has the harness hold that
 answer until the test releases it (`&ideas=held` and
@@ -892,6 +901,42 @@ notes for people:
    and `.../updates/beta/latest.json` each answer 302, and the file behind the
    one for this release's channel has its version. Then "Check for updates" on
    an install of that channel.
+6. Stable releases only: submit the new version to winget (**winget**, below),
+   and check a few hours later that the Homebrew tap has it (**Homebrew**).
+
+**Homebrew.** The tap `nwoolls/homebrew-tap` picks up a published stable
+release by itself within six hours: its workflow
+(`.github/workflows/update-mailboat.yml` in the tap) reads the latest release,
+takes the Mac disk image's checksum from `SHA256SUMS`, tests the updated cask
+and commits it. Run that workflow from the tap's Actions tab to update it at
+once. It needs the disk image named `<App>_<version>_universal.dmg` and listed
+in `SHA256SUMS`, so a change to either updates the tap's workflow at the same
+time. Betas never reach it.
+
+**winget.** Each stable release is submitted to winget (package
+`nwoolls.Mailboat`) by hand, once the owner has published it. A job could run
+on `release: published`, after the owner's approvals, but it would need a
+token that can open pull requests on Microsoft's repository
+(`microsoft/winget-pkgs`): a classic token with `public_repo`, which could also
+push to this repository. So the owner runs this on their Mac, signed in to
+`gh`, with the version in place of `<version>`:
+
+```
+GITHUB_TOKEN=$(gh auth token) komac update nwoolls.Mailboat --version <version> \
+  --urls https://github.com/nwoolls/mailboat/releases/download/v<version>/Mailboat_<version>_x64-setup.exe \
+         https://github.com/nwoolls/mailboat/releases/download/v<version>/Mailboat_<version>_arm64-setup.exe \
+  --release-notes-url https://github.com/nwoolls/mailboat/releases/tag/v<version> --submit
+```
+
+`komac` (`brew install komac`) takes the rest of the manifest from the
+previous version, downloads both installers to work out their checksums, and
+opens the pull request from the fork `nwoolls/winget-pkgs`. Microsoft's checks
+and a moderator then merge it, usually within a few days, and `winget upgrade`
+offers it after that. Betas are never submitted. The manifest depends on the
+installers' names (`<App>_<version>_x64-setup.exe` and
+`…_arm64-setup.exe`) and on the uninstall entry the installer writes (name
+Mailboat, publisher `nwoolls`), so a change to either updates the manifest in
+the same release.
 
 **Trying an update before shipping it.** Install the newest release by hand
 once and set Update channel to Beta. Cut a beta numbered above it, as above.
@@ -1007,6 +1052,49 @@ kinds CI doesn't ask a changeset of. Never edit the version by hand. The new
 `CHANGELOG.md` section is curated on the release branch (Releasing →
 Curating the release notes); older sections stay as they were. Details:
 `.changeset/README.md`.
+
+## Download stats
+
+`bun run downloads report` takes a snapshot of the download counts GitHub
+keeps for every file on a release, writes a report page and opens it:
+update checks a day (an estimate of the copies in use), installer and
+update downloads over time, and totals by release and by platform. It
+fetches only public release data, and needs no sign-in (`GITHUB_TOKEN` or
+`GH_TOKEN` is used if set). Test versions' downloads are left out unless
+"Show beta downloads" at the top of the page is ticked; the Beta
+channel's update checks count either way, since beta testers' copies are in
+use too.
+
+GitHub keeps only running totals, so the history is the snapshots. Run
+`bun run downloads schedule` once to take one every day at 9:00 (launchd;
+if the Mac is asleep then, it runs on wake), from the checkout you want it
+to keep running: it runs the script where it is when scheduled, so use the
+main checkout, not a worktree. Each snapshot also rewrites the report, so
+a report left open in the browser shows the new day when reloaded.
+`bun run downloads snapshot` takes one by hand, `report --offline` makes
+the page without fetching, and `unschedule` stops the daily one. Snapshots, the report and the job's log
+live in `~/.config/mailboat/download-stats/` (`DOWNLOAD_STATS_DIR` moves
+them), never in the repository.
+
+The counts, as `scripts/downloadStats.ts` reads them:
+
+- **Update checks** are downloads of `latest.json`: the website redirects
+  the app's check to the newest release's copy, and the Beta channel's to
+  the `updates-beta` release's. The app checks about 30 seconds after it
+  starts and then daily, so checks a day is close to the copies in use
+  each day; a copy restarted during the day counts more than once, and one
+  with automatic checks off isn't counted. A test version's own
+  `latest.json` is left out: only the release workflow reads it. A new
+  beta replaces the Beta channel's `latest.json`, so the checks the old one
+  got since the last snapshot are lost and that day reads low.
+- **Installer downloads** are the version-free names the website's buttons
+  link to, and the versioned disk image.
+- **Update downloads** are the Mac app's `.app.tar.gz` and the versioned
+  Windows installers, which the updater fetches. Someone picking a
+  versioned Windows installer from the release page counts here too.
+- Every download counts, including tests by hand, bots and the release
+  workflow, so each test version shows a few update downloads that are
+  likely the workflow's own.
 
 ## Files on your Mac
 

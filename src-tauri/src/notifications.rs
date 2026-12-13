@@ -106,7 +106,7 @@ mod mac {
         UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
         UNNotificationSound, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
     };
-    use tauri::{AppHandle, Manager};
+    use tauri::AppHandle;
     use tauri_specta::Event;
 
     use super::{identifier, thread_of, NotificationOpenedEvent};
@@ -152,11 +152,7 @@ mod mac {
             ) {
                 let id = response.notification().request().identifier().to_string();
                 if let Some(app) = APP.get() {
-                    if let Some(window) = app.get_webview_window("main") {
-                        let _ = window.unminimize();
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
+                    crate::keep_running::show_window(app);
                     let _ = NotificationOpenedEvent {
                         thread_id: thread_of(&id),
                     }
@@ -187,9 +183,22 @@ mod mac {
         // The center holds its delegate weakly; this one lives as long as
         // the app.
         std::mem::forget(delegate);
-        let asked = RcBlock::new(|_granted: Bool, _error: *mut NSError| {});
+        // `Badge` is what lets the Dock show the unread count
+        // (`badge.rs`): since macOS 12 the Dock ignores an app's badge
+        // unless it asked for it here, and `set_badge_count` still says
+        // Ok. Someone who answered an earlier request without it isn't
+        // asked again; the system adds the option to what they chose.
+        // Tauri runs `setup` on the main thread right before
+        // `RunEvent::Ready`, so asking here is as early as it can be.
+        // Once macOS answers, the count is set again, in case it was set
+        // before the badge was allowed.
+        let asked = RcBlock::new(|_granted: Bool, _error: *mut NSError| {
+            crate::badge::resend();
+        });
         center.requestAuthorizationWithOptions_completionHandler(
-            UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+            UNAuthorizationOptions::Alert
+                | UNAuthorizationOptions::Sound
+                | UNAuthorizationOptions::Badge,
             &asked,
         );
     }

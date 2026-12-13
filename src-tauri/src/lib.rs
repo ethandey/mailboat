@@ -9,7 +9,9 @@ mod error;
 mod events;
 mod files;
 mod jump_list;
+mod keep_running;
 mod links;
+mod login_item;
 mod mail_handler;
 mod mcp;
 mod menu;
@@ -17,6 +19,7 @@ mod mode;
 mod navigation;
 mod notifications;
 mod print;
+mod quick_look;
 mod spelling;
 mod startup;
 mod state;
@@ -71,6 +74,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::threads_set_starred,
             commands::threads_set_trashed,
             commands::threads_set_spam,
+            commands::threads_set_muted,
             commands::label_create,
             commands::label_rename,
             commands::label_set_color,
@@ -93,6 +97,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::attachment_reveal,
             commands::email_image_save,
             commands::email_image_copy,
+            commands::email_image_open,
             commands::email_link_open,
             commands::email_link_copy,
             commands::download_reveal,
@@ -147,6 +152,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::image_cache_size,
             commands::image_cache_clear,
             commands::account_set_color,
+            commands::account_set_writing_style,
             commands::notification_settings_open,
             commands::invite_card,
             commands::invite_answer,
@@ -163,6 +169,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::view_request_take,
             commands::mail_app_default,
             commands::mail_app_make_default,
+            commands::open_at_login,
+            commands::open_at_login_set,
+            commands::open_at_login_settings,
             commands::menu_bar_set,
             commands::menu_bar_update,
             ai::ai_status,
@@ -263,7 +272,7 @@ pub fn run() {
             // launcher clicked again (Linux) just brings it forward.
             jump_list::open_args(app, &args);
             if !mail_handler::open_args(app, args) {
-                mail_handler::bring_forward(app);
+                keep_running::show_window(app);
             }
         }))
     } else {
@@ -289,8 +298,11 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(mail_handler::MailtoQueue::default())
         .manage(jump_list::ViewRequest::default())
-        .manage(menu::MenuItems::default())
+        .manage(menu::MenuBar::default())
         .manage(ai::AiState::new())
+        .manage(login_item::Offered(mode.is_normal()))
+        // macOS: closing the window keeps the app running (keep_running.rs).
+        .on_window_event(keep_running::on_window_event)
         .register_uri_scheme_protocol(mail_core::mail::links::SCHEME, |ctx, request| {
             links::handle(ctx.app_handle(), &request)
         })
@@ -311,6 +323,7 @@ pub fn run() {
             menu::install(app.handle())?;
             trackpad::watch(app.handle());
             tooltips::follow_desktop();
+            keep_running::watch_full_screen_exit(app.handle());
             notifications::install(app.handle());
             // Before the mail database and its folders are read or changed
             // (plugins registered above may already have read their own
@@ -509,11 +522,31 @@ pub fn run() {
                     mail_handler::open(app, url.as_str());
                 }
             }
+            // The Dock icon clicked with the window closed (keep_running.rs).
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = event
+            {
+                if has_visible_windows {
+                    keep_running::keep_shown();
+                } else {
+                    keep_running::show_window(app);
+                }
+            }
             if let tauri::RunEvent::Exit = event {
                 ai::forget_unkept_summaries(app);
-                // Decrypted copies given to other apps (`mail_core::sealed`).
+                // Decrypted copies given to other apps (`mail_core::sealed`),
+                // after closing Quick Look, which may show one (this runs on
+                // the main thread).
+                #[cfg(target_os = "macos")]
+                quick_look::close_on_main_thread();
                 if let Some(state) = app.try_state::<AppState>() {
-                    mail_core::sealed::empty_dir(&state.opened_dir);
+                    // Kept shut: nothing is written while the app quits.
+                    let emptying = state.opened.start_emptying();
+                    emptying.empty();
+                    std::mem::forget(emptying);
                 }
             }
             if let tauri::RunEvent::Ready = event {
