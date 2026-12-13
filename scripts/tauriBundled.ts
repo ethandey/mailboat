@@ -45,8 +45,8 @@ export function gstreamerArch(target: string): "x86_64" | "aarch64" | undefined 
  * Its license file is the one in its tagged release
  * (`bundled-licenses/gst-plugin-tauri/LICENSE-MIT`, copied from
  * gst-plugin-tauri-v0.0.2), so its own copyright line goes into the
- * notices. The notices are shared by the three packages, so the entry says
- * it's in the `.deb` and `.rpm` only.
+ * notices. The notices are shared by the three packages, so the AppImage's
+ * notices list it too; the bill of materials says where it ships.
  */
 export function bundledNotices(target: string): NoticePackage[] {
   if (!gstreamerArch(target)) return [];
@@ -57,7 +57,7 @@ export function bundledNotices(target: string): NoticePackage[] {
   );
   return [
     {
-      kind: "Prebuilt library, in the .deb and .rpm only",
+      kind: "Prebuilt library",
       name: p.name,
       version: p.version,
       license: p.license,

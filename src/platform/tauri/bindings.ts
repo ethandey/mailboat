@@ -1878,7 +1878,13 @@ export type OutsideRule = {
 	known: string[],
 };
 
-export type PackageKind = "rust" | "javascript";
+/**
+ *  What a listed package is: a Rust crate, a JavaScript package, or a
+ *  prebuilt library (`Library`: a file a bundler adds that no lockfile
+ *  lists, such as Tauri's GStreamer plugin in the Linux packages;
+ *  `scripts/tauriBundled.ts`).
+ */
+export type PackageKind = "rust" | "javascript" | "library";
 
 /**  Optional Google permissions, by the feature that needs them. */
 export type Permission = 
